@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Invoice Flow Sandbox</title>
+  <style>
+    :root { --bg: #0b1120; --card: #111827; --border: #1f2937; --text: #f3f4f6; --muted: #9ca3af; --accent: #3b82f6; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: var(--bg); color: var(--text); }
+    header { padding: 20px 32px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    h1 { margin: 0; font-size: 20px; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .actions { display: flex; gap: 10px; }
+    button { border: none; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .primary { background: var(--accent); color: #fff; }
+    .secondary { background: #1f2937; color: #e5e7eb; }
+    .approve { background: #059669; color: #fff; padding: 4px 10px; }
+    .reject { background: #dc2626; color: #fff; padding: 4px 10px; margin-left: 6px; }
+    main { max-width: 1180px; margin: 24px auto; padding: 0 24px; display: grid; gap: 20px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+    h2 { margin: 0 0 12px; font-size: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; display: inline-block; }
+    .PENDING_APPROVAL { background: #1e3a8a; color: #bfdbfe; }
+    .APPROVED { background: #064e3b; color: #a7f3d0; }
+    .REJECTED, .DUPLICATE_BLOCKED { background: #7f1d1d; color: #fecaca; }
+    .EXCEPTION_REVIEW { background: #78350f; color: #fde68a; }
+    .NON_INVOICE { background: #374151; color: #e5e7eb; }
+    ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Smart Invoice Flow Automator — Local Sandbox</h1>
+      <div class="sub">Power Automate Cloud Flow Simulation (AI Extraction • Arithmetic Validation • Duplicate Guard • Tiered Approvals)</div>
+    </div>
+    <div class="actions">
+      <button class="primary" onclick="runSamples()">Run 5 Sample Emails</button>
+      <button class="secondary" onclick="resetSandbox()">Reset</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Invoice Ledger</h2>
+      <table>
+        <thead>
+          <tr><th>Run</th><th>Vendor</th><th>Invoice #</th><th>Date</th><th>Total</th><th>Status</th><th>Route / Notes</th></tr>
+        </thead>
+        <tbody id="ledgerBody"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Approval Queue</h2>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Vendor</th><th>Invoice #</th><th>Amount</th><th>Assigned Tier</th><th>State</th><th>Action</th></tr>
+        </thead>
+        <tbody id="approvalsBody"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>Teams Channel Notifications</h2>
+      <ul id="teamsList"></ul>
+    </section>
+  </main>
+
+  <script>
+    async function refresh() {
+      const res = await fetch("/api/state");
+      render(await res.json());
+    }
+    async function runSamples() {
+      const res = await fetch("/api/run-samples", { method: "POST" });
+      render(await res.json());
+    }
+    async function resetSandbox() {
+      const res = await fetch("/api/reset", { method: "POST" });
+      render(await res.json());
+    }
+    async function decide(approvalId, outcome) {
+      const res = await fetch("/api/approvals/decide", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approvalId, outcome }),
+      });
+      const data = await res.json();
+      render(data.state);
+    }
+    function render(state) {
+      const ledgerBody = document.getElementById("ledgerBody");
+      ledgerBody.innerHTML = state.ledger.map((row) => `
+        <tr>
+          <td>${row.runId}</td>
+          <td>${row.vendor}</td>
+          <td>${row.invoiceNumber}</td>
+          <td>${row.invoiceDate}</td>
+          <td>${row.total != null ? `${row.currency} ${row.total.toFixed(2)}` : "-"}</td>
+          <td><span class="badge ${row.status}">${row.status}</span></td>
+          <td>${row.reasons.length ? row.reasons.join("; ") : (row.approverTier || "-")}</td>
+        </tr>
+      `).join("") || "<tr><td colspan='7'>No runs yet. Click 'Run 5 Sample Emails'.</td></tr>";
+
+      const approvalsBody = document.getElementById("approvalsBody");
+      approvalsBody.innerHTML = state.approvals.map((a) => `
+        <tr>
+          <td>${a.approvalId}</td>
+          <td>${a.vendor}</td>
+          <td>${a.invoiceNumber}</td>
+          <td>${a.currency} ${a.total.toFixed(2)}</td>
+          <td>${a.assignedTo}</td>
+          <td><span class="badge ${a.state === 'PENDING' ? 'PENDING_APPROVAL' : a.state}">${a.state}</span></td>
+          <td>
+            ${a.state === "PENDING"
+              ? `<button class="approve" onclick="decide('${a.approvalId}', 'APPROVE')">Approve</button><button class="reject" onclick="decide('${a.approvalId}', 'REJECT')">Reject</button>`
+              : "Completed"}
+          </td>
+        </tr>
+      `).join("") || "<tr><td colspan='7'>No approvals queued.</td></tr>";
+
+      const teamsList = document.getElementById("teamsList");
+      teamsList.innerHTML = state.teamsMessages.map((m) => `<li><strong>[${m.severity.toUpperCase()}] ${m.runId}:</strong> ${m.text}</li>`).join("")
+        || "<li>No channel notifications yet.</li>";
+    }
+    refresh();
+  </script>
+</body>
+</html>

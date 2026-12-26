@@ -1,0 +1,17 @@
+{
+  "name": "smart-invoice-flow-automator",
+  "version": "1.0.0",
+  "description": "Power Automate cloud flow blueprint, Power Platform solution packager, and zero-dependency local sandbox for automated AI invoice triage and approval routing.",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "demo": "node scripts/run-demo.mjs",
+    "build:solution": "node scripts/build-solution.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "author": "Tanveer Hussain Khan <tanveerhk.it@gmail.com>",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
